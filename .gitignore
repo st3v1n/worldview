@@ -30,6 +30,7 @@ yarn-error.log
 .history/*
 
 # Miscellaneous
+/.opencode
 /.angular/cache
 .sass-cache/
 /connect.lock

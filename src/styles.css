@@ -1,3 +1,241 @@
-/* You can add global styles to this file, and also import other style files */
-
 @import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    ui-sans-serif, system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono:
+    ui-monospace, 'Cascadia Mono', 'SF Mono', 'JetBrains Mono', Consolas,
+    'Liberation Mono', monospace;
+
+  --color-surface: #0a0b0e;
+  --color-panel: #0f1115;
+  --color-panel-2: #14171c;
+  --color-line: #1e2229;
+  --color-line-strong: #2c323c;
+  --color-ink: #e8e6e1;
+  --color-ink-2: #9aa1ac;
+  --color-ink-3: #616873;
+  --color-accent: #f0b429;
+  --color-accent-dim: #8a6a1c;
+  --color-pos: #56d364;
+  --color-neg: #f47067;
+  --color-info: #6cb6ff;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: #1a1204;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-3);
+  }
+}
+
+@layer components {
+  .label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    line-height: 1.4;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+  }
+
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .panel {
+    background: var(--color-panel);
+    border: 1px solid var(--color-line);
+    position: relative;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--color-line);
+    min-height: 2.25rem;
+  }
+
+  .panel-body {
+    padding: 0.875rem;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-panel-2);
+    color: var(--color-ink-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1;
+    padding: 0.375rem 0.5rem;
+    white-space: nowrap;
+  }
+
+  .chip-link:hover {
+    border-color: var(--color-accent-dim);
+    color: var(--color-accent);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid var(--color-line);
+    background: var(--color-panel-2);
+    color: var(--color-ink-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1;
+    padding: 0.5rem 0.75rem;
+    cursor: pointer;
+    transition:
+      color 120ms ease,
+      border-color 120ms ease,
+      background 120ms ease;
+  }
+
+  .btn:hover {
+    color: var(--color-ink);
+    border-color: var(--color-line-strong);
+  }
+
+  .btn-accent {
+    border-color: var(--color-accent-dim);
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 6%, var(--color-panel));
+  }
+
+  .btn-accent:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-panel));
+  }
+
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--color-ink-3);
+    border: 1px solid var(--color-line);
+    background: var(--color-panel-2);
+    padding: 0.125rem 0.375rem;
+    line-height: 1.4;
+  }
+
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--color-panel-2);
+  }
+
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--color-line-strong) 60%, transparent),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+
+  .dot-live {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: var(--color-pos);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-pos) 60%, transparent);
+    animation: live-pulse 2.4s infinite;
+  }
+
+  .grid-texture {
+    background-image:
+      radial-gradient(
+        color-mix(in srgb, var(--color-line) 55%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 22px 22px;
+  }
+
+  .dossier {
+    width: 100%;
+  }
+
+  @media (min-width: 640px) {
+    .dossier {
+      width: var(--dossier-width, 420px);
+      transition: width 200ms ease;
+    }
+  }
+
+  .fade-in {
+    animation: fade-in 240ms ease both;
+  }
+}
+
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes live-pulse {
+  70% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

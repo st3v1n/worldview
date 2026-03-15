@@ -1,12 +1,24 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { CountrySearchComponent } from './shared/country-search/country-search.component';
+import { PlatformService } from './core/services/platform.service';
 
 @Component({
-  imports: [RouterOutlet],
   selector: 'app-root',
-  styleUrl: './app.css',
+  imports: [RouterOutlet, RouterLink, CountrySearchComponent],
   templateUrl: './app.html',
 })
 export class App {
-  protected readonly title = signal('worldview');
+  private readonly platform = inject(PlatformService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly now = signal(new Date());
+
+  readonly utc = computed(() => `${this.now().toISOString().slice(11, 19)} UTC`);
+
+  constructor() {
+    if (this.platform.isBrowser) {
+      const timer = setInterval(() => this.now.set(new Date()), 1000);
+      this.destroyRef.onDestroy(() => clearInterval(timer));
+    }
+  }
 }
