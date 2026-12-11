@@ -1,13 +1,16 @@
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
   DOCUMENT,
   effect,
+  ElementRef,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { fromEvent } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,11 +22,7 @@ import {
   WeatherReport,
   WikiSummary,
 } from '../../core/models/entities';
-import {
-  INDICATOR_MAP,
-  IndicatorSeries,
-  Series,
-} from '../../core/models/indicators';
+import { INDICATOR_MAP, IndicatorSeries, Series } from '../../core/models/indicators';
 import { FxService } from '../../core/services/fx.service';
 import { HolidaysService } from '../../core/services/holidays.service';
 import { NewsService } from '../../core/services/news.service';
@@ -44,8 +43,9 @@ import {
   weatherLabel,
   weekdayShort,
 } from '../../core/utils/format';
-import { SparklineComponent } from '../../shared/sparkline/sparkline.component';
 import { SectionComponent } from '../../shared/section/section.component';
+import { SparklineComponent } from '../../shared/sparkline/sparkline.component';
+import { WindowComponent } from '../../shared/window/window.component';
 
 const KPI_PICKS = [
   'NY.GDP.MKTP.CD',
@@ -80,13 +80,7 @@ const SECTIONS: { title: string; ids: string[] }[] = [
   },
   {
     title: 'Health & Education',
-    ids: [
-      'SH.XPD.CHEX.GD.ZS',
-      'SH.MED.PHYS.ZS',
-      'SE.ADT.LITR.ZS',
-      'SE.PRM.NENR',
-      'SH.DYN.MORT',
-    ],
+    ids: ['SH.XPD.CHEX.GD.ZS', 'SH.MED.PHYS.ZS', 'SE.ADT.LITR.ZS', 'SE.PRM.NENR', 'SH.DYN.MORT'],
   },
   {
     title: 'Environment',
@@ -105,12 +99,52 @@ const COMPARE_IDS = [
   'SP.DYN.LE00.IN',
 ];
 
+export type ModuleId =
+  | 'key'
+  | 'signals'
+  | 'overview'
+  | 'trends'
+  | 'compare'
+  | 'markets'
+  | 'weather'
+  | 'calendar'
+  | 'profile'
+  | 'indicators'
+  | 'borders';
+
+interface WorkspaceWindow {
+  id: ModuleId;
+  x: number;
+  y: number;
+  width: number;
+}
+
+const MODULES: { id: ModuleId; label: string }[] = [
+  { id: 'key', label: 'Key' },
+  { id: 'signals', label: 'Signals' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'trends', label: 'Trends' },
+  { id: 'compare', label: 'Compare' },
+  { id: 'markets', label: 'Markets' },
+  { id: 'weather', label: 'Weather' },
+  { id: 'calendar', label: 'Calendar' },
+  { id: 'profile', label: 'Profile' },
+  { id: 'indicators', label: 'Indicators' },
+  { id: 'borders', label: 'Borders' },
+];
+
+const WIDTHS: Partial<Record<ModuleId, number>> = {
+  signals: 340,
+  compare: 360,
+  indicators: 360,
+};
+
 @Component({
-  selector: 'app-country-panel',
-  imports: [SparklineComponent, SectionComponent],
-  templateUrl: './country-panel.component.html',
+  selector: 'app-country-workspace',
+  imports: [SparklineComponent, SectionComponent, WindowComponent],
+  templateUrl: './country-workspace.component.html',
 })
-export class CountryPanelComponent {
+export class CountryWorkspaceComponent {
   readonly country = input.required<Country>();
   readonly countryLookup = input<Map<string, Country>>(new Map());
   readonly closed = output<void>();
@@ -125,6 +159,11 @@ export class CountryPanelComponent {
   private readonly platform = inject(PlatformService);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
+
+  readonly modules = MODULES;
+  readonly windows = signal<WorkspaceWindow[]>([]);
+  readonly readerArticle = signal<NewsItem | null>(null);
 
   readonly series = new AsyncValue<IndicatorSeries>();
   readonly summary = new AsyncValue<WikiSummary>();
@@ -134,8 +173,9 @@ export class CountryPanelComponent {
   readonly holidays = new AsyncValue<Holiday[]>();
   readonly compareSeries = new AsyncValue<IndicatorSeries>();
   readonly compareCode = signal('');
-  readonly expanded = signal(false);
   readonly now = signal(new Date());
+
+  private size = { width: 1200, height: 640 };
 
   readonly timezone = computed(() => this.weather.value()?.now.timezone ?? 'UTC');
   readonly clock = computed(() => localTime(this.timezone(), this.now()));
@@ -144,12 +184,8 @@ export class CountryPanelComponent {
 
   readonly capital = computed(() => this.country().capital[0] ?? '--');
   readonly coords = computed(() => this.country().latlng);
-  readonly currencies = computed(() =>
-    Object.entries(this.country().currencies ?? {}),
-  );
-  readonly languages = computed(() =>
-    Object.values(this.country().languages ?? {}),
-  );
+  readonly currencies = computed(() => Object.entries(this.country().currencies ?? {}));
+  readonly languages = computed(() => Object.values(this.country().languages ?? {}));
   readonly callingCode = computed(() => {
     const idd = this.country().idd;
     return `${idd.root}${idd.suffixes?.[0] ?? ''}`;
@@ -163,9 +199,7 @@ export class CountryPanelComponent {
       return {
         label: indicator?.short ?? id,
         value:
-          indicator && latest
-            ? formatUnit(latest.value, indicator.unit, indicator.decimals)
-            : '--',
+          indicator && latest ? formatUnit(latest.value, indicator.unit, indicator.decimals) : '--',
         year: latest ? String(latest.year) : 'NO DATA',
       };
     });
@@ -181,9 +215,7 @@ export class CountryPanelComponent {
         ...trend,
         series,
         latest:
-          indicator && latest
-            ? formatUnit(latest.value, indicator.unit, indicator.decimals)
-            : '--',
+          indicator && latest ? formatUnit(latest.value, indicator.unit, indicator.decimals) : '--',
       };
     }).filter((trend) => trend.series.length > 1);
   });
@@ -244,23 +276,29 @@ export class CountryPanelComponent {
       const a = last(mine[id]);
       const b = last(other[id]);
       const delta =
-        a && b && a.value !== 0
-          ? ((b.value - a.value) / Math.abs(a.value)) * 100
-          : null;
+        a && b && a.value !== 0 ? ((b.value - a.value) / Math.abs(a.value)) * 100 : null;
       return {
         label: indicator?.short ?? id,
         a: indicator && a ? formatUnit(a.value, indicator.unit, indicator.decimals) : '--',
         b: indicator && b ? formatUnit(b.value, indicator.unit, indicator.decimals) : '--',
         delta,
-        deltaLabel:
-          delta === null
-            ? '--'
-            : `${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`,
+        deltaLabel: delta === null ? '--' : `${delta > 0 ? '+' : ''}${delta.toFixed(1)}%`,
       };
     });
   });
 
+  readonly readerRelated = computed(() => {
+    const current = this.readerArticle();
+    return (this.news.value() ?? []).filter((item) => item.url !== current?.url).slice(0, 5);
+  });
+
   constructor() {
+    afterNextRender(() => {
+      const rect = this.stage().nativeElement.getBoundingClientRect();
+      this.size = { width: rect.width, height: rect.height };
+      this.windows.set(this.defaultLayout());
+    });
+
     if (this.platform.isBrowser) {
       const timer = setInterval(() => this.now.set(new Date()), 1000);
       this.destroyRef.onDestroy(() => clearInterval(timer));
@@ -268,7 +306,14 @@ export class CountryPanelComponent {
       fromEvent<KeyboardEvent>(this.document, 'keydown')
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe((event) => {
-          if (event.key === 'Escape') this.closed.emit();
+          if (event.key !== 'Escape') return;
+          const target = event.target as HTMLElement | null;
+          if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+          if (this.readerArticle()) {
+            this.readerArticle.set(null);
+          } else {
+            this.closed.emit();
+          }
         });
     }
 
@@ -295,6 +340,63 @@ export class CountryPanelComponent {
         void this.compareSeries.run(() => this.bank.countrySeries(compare));
       }
     });
+  }
+
+  isOpen(id: ModuleId): boolean {
+    return this.windows().some((windowState) => windowState.id === id);
+  }
+
+  toggleModule(id: ModuleId): void {
+    if (this.isOpen(id)) {
+      this.raiseWindow(id);
+      return;
+    }
+    const count = this.windows().length;
+    const width = WIDTHS[id] ?? 320;
+    const x = Math.min(140 + (count % 5) * 28, Math.max(this.size.width - width - 24, 16));
+    const y = 72 + (count % 5) * 28;
+    this.windows.update((list) => [...list, { id, x, y, width }]);
+  }
+
+  closeWindow(id: ModuleId): void {
+    this.windows.update((list) => list.filter((windowState) => windowState.id !== id));
+  }
+
+  closeAllWindows(): void {
+    this.windows.set([]);
+    this.readerArticle.set(null);
+  }
+
+  randomCountry(): void {
+    const list = [...this.countryLookup().values()].filter(
+      (country) => country.cca3 !== this.country().cca3,
+    );
+    if (!list.length) return;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    this.countrySelected.emit(pick.cca2);
+  }
+
+  raiseWindow(id: ModuleId): void {
+    this.windows.update((list) => {
+      const target = list.find((windowState) => windowState.id === id);
+      if (!target) return list;
+      return [...list.filter((windowState) => windowState.id !== id), target];
+    });
+  }
+
+  openReader(item: NewsItem): void {
+    this.readerArticle.set(item);
+  }
+
+  closeReader(): void {
+    this.readerArticle.set(null);
+  }
+
+  readerPosition(): { x: number; y: number } {
+    return {
+      x: Math.max(this.size.width / 2 - 190, 16),
+      y: Math.max(this.size.height / 2 - 160, 64),
+    };
   }
 
   area(value: number): string {
@@ -339,6 +441,17 @@ export class CountryPanelComponent {
     void this.summary.run(() => this.wiki.summary(country.name.common));
     void this.news.run(() => this.newsApi.countryNews(country.name.common));
     void this.holidays.run(() => this.holidaysApi.upcoming(country.cca2));
+  }
+
+  private defaultLayout(): WorkspaceWindow[] {
+    const { width, height } = this.size;
+    const rightX = Math.max(width - 356, 340);
+    return [
+      { id: 'key', x: 16, y: 16, width: 300 },
+      { id: 'signals', x: rightX, y: 16, width: 340 },
+      { id: 'overview', x: 16, y: Math.min(340, height - 240), width: 300 },
+      { id: 'trends', x: rightX, y: Math.min(380, height - 280), width: 300 },
+    ];
   }
 }
 

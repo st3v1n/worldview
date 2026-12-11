@@ -2,152 +2,258 @@
   <div class="grid-texture absolute inset-0"></div>
 
   <svg
-    class="relative h-full w-full"
+    #map
+    class="relative h-full w-full cursor-grab touch-none active:cursor-grabbing"
     viewBox="0 0 960 470"
     preserveAspectRatio="xMidYMid meet"
     role="img"
-    aria-label="World map. Select a country to open its dossier."
+    aria-label="World map. Drag to pan, scroll to zoom, select a country to open its dossier."
+    (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
-    (click)="closePanel()"
+    (wheel)="onWheel($event)"
+    (click)="onBackgroundClick()"
   >
     @if (world.value(); as geometry) {
-      <path [attr.d]="geometry.sphere" fill="#0c0e12" stroke="#20252d" stroke-width="1" />
-      <path
-        [attr.d]="geometry.graticule"
-        fill="none"
-        stroke="#171b21"
-        stroke-width="0.6"
-      />
-      @for (shape of geometry.shapes; track shape.id + shape.name) {
-        <path
-          [attr.d]="shape.d"
-          [attr.fill]="fillFor(shape)"
-          [attr.stroke]="strokeFor(shape)"
-          stroke-width="0.5"
-          class="cursor-pointer transition-[fill] duration-150"
-          (pointerenter)="hovered.set(shape)"
-          (pointerleave)="hovered.set(null)"
-          (click)="onShapeClick(shape, $event)"
-        />
-      }
+      <g
+        class="world-layer"
+        [class.world-layer-animated]="animated()"
+        [style.transform]="mapTransform()"
+      >
+        <path [attr.d]="geometry.sphere" fill="#0c0e12" stroke="#20252d" stroke-width="1" />
+        <path [attr.d]="geometry.graticule" fill="none" stroke="#171b21" stroke-width="0.6" />
+        @for (shape of geometry.shapes; track shape.id + shape.name) {
+          <path
+            [attr.d]="shape.d"
+            [attr.data-id]="shape.id"
+            [attr.fill]="fillFor(shape)"
+            [attr.stroke]="strokeFor(shape)"
+            stroke-width="0.5"
+            vector-effect="non-scaling-stroke"
+            class="cursor-pointer transition-[fill] duration-150"
+            (pointerenter)="hovered.set(shape)"
+            (pointerleave)="hovered.set(null)"
+            (click)="onShapeClick(shape, $event)"
+          />
+        }
+      </g>
     }
   </svg>
 
-  @if (!world.value() && world.loading()) {
-    <div class="absolute inset-0 flex items-center justify-center">
-      <span class="label animate-pulse">Loading world geometry</span>
-    </div>
-  }
-
-  @if (world.error()) {
-    <div class="absolute inset-0 flex items-center justify-center">
-      <div class="panel flex flex-col items-center gap-3 p-4">
-        <span class="text-xs text-ink-2">Map data failed to load.</span>
-        <button type="button" class="btn" (click)="reloadWorld()">Retry</button>
+  @if (!chromeHidden()) {
+    @if (!world.value() && world.loading()) {
+      <div class="absolute inset-0 flex items-center justify-center">
+        <span class="label animate-pulse">Loading world geometry</span>
       </div>
-    </div>
-  }
+    }
 
-  <div class="absolute left-4 top-4 z-10 hidden w-60 md:block">
-    <div class="panel">
-      <div class="panel-header">
-        <span class="label text-ink-2">World Overview</span>
-        <span class="num text-[10px] text-ink-3">EARTH</span>
+    @if (world.error()) {
+      <div class="absolute inset-0 flex items-center justify-center">
+        <div class="panel flex flex-col items-center gap-3 p-4">
+          <span class="text-xs text-ink-2">Map data failed to load.</span>
+          <button type="button" class="btn" (click)="reloadWorld()">Retry</button>
+        </div>
       </div>
-      <div class="panel-body space-y-3">
-        <p class="text-xs leading-relaxed text-ink-2">
-          Select a country on the map to open its intelligence dossier.
-        </p>
-        <div class="flex items-center gap-2">
-          <span class="kbd">/</span>
-          <span class="label">Quick search</span>
+    }
+
+    @if (!selected()) {
+      <div class="absolute left-4 top-4 z-10 hidden w-60 md:block">
+        <div class="panel">
+          <button
+            type="button"
+            class="panel-header w-full text-left"
+            [attr.aria-expanded]="railOpen()"
+            (click)="railOpen.set(!railOpen())"
+          >
+            <span class="label text-ink-2">World Overview</span>
+            <span class="flex items-center gap-2">
+              <span class="num text-[10px] text-ink-3">EARTH</span>
+              <svg
+                class="h-3 w-3 text-ink-3 transition-transform duration-150"
+                [class.rotate-180]="railOpen()"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </button>
+          @if (railOpen()) {
+            <div class="panel-body space-y-3">
+              <p class="text-xs leading-relaxed text-ink-2">
+                Select a country on the map to open its intelligence workspace.
+              </p>
+              <div class="flex items-center gap-2">
+                <span class="kbd">/</span>
+                <span class="label">Quick search</span>
+              </div>
+              <div class="border-t border-line pt-3">
+                <span class="label">Data sources</span>
+                <ul
+                  class="mt-1.5 space-y-1 font-mono text-[11px] uppercase tracking-wider text-ink-3"
+                >
+                  <li>World Bank Open Data</li>
+                  <li>Wikipedia REST</li>
+                  <li>GDELT Global News</li>
+                  <li>Open-Meteo</li>
+                  <li>Nager.Date</li>
+                  <li>ExchangeRate API</li>
+                </ul>
+              </div>
+              @if (countries.error()) {
+                <button type="button" class="btn w-full" (click)="reloadWorld()">
+                  Retry loading
+                </button>
+              }
+            </div>
+          }
         </div>
-        <div class="border-t border-line pt-3">
-          <span class="label">Data sources</span>
-          <ul class="mt-1.5 space-y-1 font-mono text-[11px] uppercase tracking-wider text-ink-3">
-            <li>World Bank Open Data</li>
-            <li>Wikipedia REST</li>
-            <li>GDELT Global News</li>
-            <li>Open-Meteo</li>
-            <li>Nager.Date</li>
-            <li>ExchangeRate API</li>
-          </ul>
-        </div>
-        @if (countries.error()) {
-          <button type="button" class="btn w-full" (click)="reloadWorld()">Retry loading</button>
+      </div>
+    }
+
+    @if (hovered(); as shape) {
+      <div
+        class="pointer-events-none absolute z-20 max-w-56 border border-line-strong bg-panel px-2 py-1.5 shadow-xl"
+        [style.left.px]="pointer().x + 14"
+        [style.top.px]="pointer().y + 14"
+      >
+        <div class="text-[11px] text-ink">{{ shape.name }}</div>
+        @if (populationOf(shape); as pop) {
+          <div class="num mt-0.5 text-[10px] text-ink-3">POP {{ compact(pop) }}</div>
         }
       </div>
-    </div>
-  </div>
+    }
 
-  @if (hovered(); as shape) {
-    <div
-      class="pointer-events-none absolute z-20 max-w-56 border border-line-strong bg-panel px-2 py-1.5 shadow-xl"
-      [style.left.px]="pointer().x + 14"
-      [style.top.px]="pointer().y + 14"
-    >
-      <div class="text-[11px] text-ink">{{ shape.name }}</div>
-      @if (populationOf(shape); as pop) {
-        <div class="num mt-0.5 text-[10px] text-ink-3">
-          POP {{ compact(pop) }}
-        </div>
-      }
-    </div>
-  }
-
-  @if (!selected()) {
-    <div class="pointer-events-none absolute bottom-14 left-1/2 z-10 -translate-x-1/2">
-      <div class="flex items-center gap-2 border border-line bg-panel px-3 py-1.5">
-        <svg
-          class="h-3.5 w-3.5 text-accent"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          aria-hidden="true"
+    @if (!selected()) {
+      <div class="absolute bottom-12 left-1/2 z-10 -translate-x-1/2">
+        <div
+          class="flex items-center gap-3 border border-line bg-panel/95 px-3 py-1.5 backdrop-blur"
         >
-          <circle cx="12" cy="12" r="8" />
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-        </svg>
-        <span class="label text-ink-2">Select a country to open its dossier</span>
+          <button
+            type="button"
+            class="label flex items-center gap-1.5 text-ink-2 hover:text-accent"
+            (click)="randomCountry()"
+          >
+            <svg
+              class="h-3 w-3"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+            </svg>
+            Random
+          </button>
+          <span class="h-3 w-px bg-line-strong"></span>
+          <span class="label flex items-center gap-1.5 text-ink-2">
+            <span class="dot-live"></span> Select a country
+          </span>
+          <span class="hidden h-3 w-px bg-line-strong sm:block"></span>
+          <span class="label hidden whitespace-nowrap sm:inline">Drag | Pan</span>
+          <span class="label hidden whitespace-nowrap md:inline">Scroll | Zoom</span>
+          <span class="label hidden whitespace-nowrap md:inline">Click | Open</span>
+          <span class="label hidden whitespace-nowrap lg:inline">Esc | Close</span>
+        </div>
+      </div>
+    }
+
+    <div class="absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-end gap-1.5">
+      @if (view().k > 1) {
+        <span class="chip">{{ view().k.toFixed(1) }}x</span>
+      }
+      <div class="flex flex-col gap-1">
+        <button
+          type="button"
+          class="win-ctl !h-6 !w-6 !bg-panel/95"
+          aria-label="Zoom in"
+          (click)="zoomBy(1.5)"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          class="win-ctl !h-6 !w-6 !bg-panel/95"
+          aria-label="Zoom out"
+          (click)="zoomBy(1 / 1.5)"
+        >
+          -
+        </button>
+        <button
+          type="button"
+          class="win-ctl !h-6 !w-6 !bg-panel/95"
+          aria-label="Reset view"
+          (click)="resetView()"
+        >
+          ↺
+        </button>
       </div>
     </div>
-  }
 
-  <div
-    class="absolute inset-x-0 bottom-0 flex h-8 items-center gap-5 overflow-hidden border-t border-line bg-panel/90 px-4 backdrop-blur"
-  >
-    <span class="label flex shrink-0 items-center gap-2">
-      <span class="dot-live"></span>
-      {{ countries.value()?.length ?? '--' }} Countries
-    </span>
-    @for (entry of topPopulous(); track entry.country.cca2) {
-      <button
-        type="button"
-        class="group flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-3 hover:text-accent"
-        (click)="openCountry(entry.country)"
-      >
-        <img
-          [src]="flag(entry.country)"
-          alt=""
-          class="h-2.5 w-4 object-cover opacity-70 group-hover:opacity-100"
-        />
-        {{ entry.country.name.common }}
-        <span class="text-ink-2">{{ compact(entry.value) }}</span>
-      </button>
+    <div
+      class="absolute inset-x-0 bottom-0 flex h-8 items-center gap-5 overflow-hidden border-t border-line bg-panel/90 px-4 backdrop-blur"
+    >
+      <span class="label flex shrink-0 items-center gap-2">
+        {{ countries.value()?.length ?? '--' }} Countries
+      </span>
+      <span class="hidden h-3 w-px shrink-0 bg-line-strong sm:block"></span>
+      <span class="label shrink-0">Most populous</span>
+      @for (entry of topPopulous(); track entry.country.cca2) {
+        <button
+          type="button"
+          class="group flex shrink-0 items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-3 hover:text-accent"
+          [title]="entry.country.name.common + ' population ' + compact(entry.value)"
+          (click)="openCountry(entry.country)"
+        >
+          <img
+            [src]="flag(entry.country)"
+            alt=""
+            class="h-2.5 w-4 object-cover opacity-70 group-hover:opacity-100"
+          />
+          {{ entry.country.name.common }}
+          <span class="text-ink-2">{{ compact(entry.value) }}</span>
+        </button>
+      }
+      <span class="label ml-auto hidden shrink-0 lg:block">Population | World Bank</span>
+    </div>
+
+    @if (selected(); as country) {
+      <app-country-workspace
+        [country]="country"
+        [countryLookup]="byCca3()"
+        (closed)="closePanel()"
+        (countrySelected)="openCountryByCode($event)"
+      />
     }
-    <span class="label ml-auto hidden shrink-0 lg:block">
-      Top by population | World Bank
-    </span>
-  </div>
-
-  @if (selected(); as country) {
-    <app-country-panel
-      [country]="country"
-      [countryLookup]="byCca3()"
-      (closed)="closePanel()"
-      (countrySelected)="openCountryByCode($event)"
-    />
   }
+
+  <button
+    type="button"
+    class="btn absolute right-3 top-3 z-[80] !p-1.5"
+    [attr.aria-pressed]="chromeHidden()"
+    [attr.aria-label]="chromeHidden() ? 'Show interface' : 'Hide interface'"
+    [title]="chromeHidden() ? 'Show interface' : 'Hide interface'"
+    (click)="toggleChrome()"
+  >
+    <svg
+      class="h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      aria-hidden="true"
+    >
+      @if (chromeHidden()) {
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+      } @else {
+        <path
+          d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a17.8 17.8 0 0 1-3.4 4.3M6.6 6.6C3.8 8.4 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1"
+        />
+      }
+    </svg>
+  </button>
 </div>
